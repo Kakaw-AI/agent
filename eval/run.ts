@@ -4,17 +4,22 @@
  *
  *   npx tsx eval/run.ts --label new [--only b1,f2] [--concurrency 2] [--fresh true]
  *   npx tsx eval/run.ts --fixture messy --label messy-base
+ *   npx tsx eval/run.ts --fixture messy --label messy-book --book books/messy.json
  *
  * `--fixture shop` (default) is a clean five-table SQLite file. `--fixture
  * messy` is the legacy-style PostgreSQL ERP from eval/messy/seed.ts, read
  * through the URL in eval/.env.messy, for measuring what schema knowledge adds.
+ *
+ * `--book <file>` runs with a knowledge book. When the file does not exist the
+ * Improver writes one first, with the same model, and saves it there.
  *
  * Results accumulate in eval/results/<label>.json, written after every case,
  * so runs can be split with --only and an interrupted run loses nothing.
  *
  * Defaults to the local LM Studio server, so a run costs nothing. Point it at
  * another OpenAI-compatible endpoint with EVAL_BASE_URL / EVAL_MODEL /
- * EVAL_API_KEY.
+ * EVAL_API_KEY, and set EVAL_PROVIDER (openai, openrouter, anthropic, google)
+ * when it is not a local server.
  *
  * Self-contained on purpose (gold queries and the SQLite cache path are done
  * here, not imported), so the same harness can score an older checkout of the
@@ -47,6 +52,7 @@ const only = args.get("only")?.split(",").filter(Boolean);
 const concurrency = Number(args.get("concurrency") || 2);
 const fresh = args.get("fresh") === "true";
 const fixture = args.get("fixture") || "shop";
+const bookPath = args.get("book") ? join(dirname(fileURLToPath(import.meta.url)), args.get("book")!) : null;
 if (fixture !== "shop" && fixture !== "messy") throw new Error(`Unknown fixture ${fixture}`);
 const ALL_CASES = fixture === "messy" ? MESSY_CASES : CASES;
 
@@ -218,11 +224,62 @@ const sync = await syncDatabase(database);
 database.schemaFingerprint = sync.schemaFingerprint;
 // The shape the backend sends: stored columns with their sample values, no
 // sample rows.
-const knowledge = {
+const knowledge: AgentRunRequest["knowledge"] = {
   schemaFingerprint: sync.schemaFingerprint,
   summary: `${sync.catalog.tables.length} tables`,
   tables: sync.catalog.tables,
 };
+
+// ── knowledge book ─────────────────────────────────────────────────────────
+type Provider = AgentRunRequest["llm"]["provider"];
+const PROVIDER = (process.env.EVAL_PROVIDER as Provider | undefined) ?? "lm-studio";
+const evalLlm: AgentRunRequest["llm"] = {
+  connectionId: "eval",
+  provider: PROVIDER,
+  model: MODEL,
+  apiKey: API_KEY,
+  ...(PROVIDER === "anthropic" || PROVIDER === "google" ? {} : { baseUrl: BASE_URL }),
+};
+let bookTokens = 0;
+if (bookPath) {
+  if (!existsSync(bookPath)) {
+    // Imported here so the harness still runs on checkouts without the Improver.
+    const { improveTable } = await import("../src/improver/table.js");
+    const { improveOverview } = await import("../src/improver/overview.js");
+    const tables: NonNullable<AgentRunRequest["knowledge"]["book"]>["tables"] = [];
+    for (const table of knowledge.tables) {
+      const started = Date.now();
+      // Hosted providers rate-limit a burst of calls; wait and try again.
+      let attempt = 0;
+      let result;
+      for (;;) {
+        try {
+          result = await improveTable({ requestId: "eval-book", database, llm: evalLlm, knowledge, table });
+          break;
+        } catch (error) {
+          if (++attempt >= 6) throw error;
+          console.log(`BOOK ${table.name}: ${error instanceof Error ? error.message.split(String.fromCharCode(10))[0] : error}; retrying in ${15 * attempt}s`);
+          await new Promise((resolve) => setTimeout(resolve, 15_000 * attempt));
+        }
+      }
+      const { page, tokenUsage } = result;
+      bookTokens += tokenUsage?.totalTokens ?? 0;
+      tables.push(page);
+      console.log(`BOOK ${table.name.padEnd(20)} ${Math.round((Date.now() - started) / 1000)}s  relations=${page.relations.length}  tokens=${tokenUsage?.totalTokens ?? "?"}`);
+    }
+    const { overview, tokenUsage } = await improveOverview({
+      requestId: "eval-book",
+      database,
+      llm: evalLlm,
+      knowledge: { ...knowledge, book: { tables } },
+    });
+    bookTokens += tokenUsage?.totalTokens ?? 0;
+    mkdirSync(dirname(bookPath), { recursive: true });
+    writeFileSync(bookPath, JSON.stringify({ model: MODEL, tokens: bookTokens, book: { overview, tables } }, null, 2));
+    console.log(`BOOK written to ${bookPath} (${bookTokens} tokens)`);
+  }
+  knowledge.book = JSON.parse(readFileSync(bookPath, "utf8")).book;
+}
 
 async function historyFor(testCase: EvalCase): Promise<AgentHistoryMessage[]> {
   const turns = await Promise.all(
@@ -266,7 +323,7 @@ async function runCase(testCase: EvalCase): Promise<CaseResult> {
     history: await historyFor(testCase),
     database,
     knowledge,
-    llm: { connectionId: "eval", provider: "lm-studio", model: MODEL, apiKey: API_KEY, baseUrl: BASE_URL },
+    llm: evalLlm,
     ...(testCase.exactPlanSql ? { retrieval: { exactPlan: { memoryId: "eval-memory", sql: testCase.exactPlanSql } } } : {}),
   };
 
@@ -302,7 +359,12 @@ async function runCase(testCase: EvalCase): Promise<CaseResult> {
   } else if (!result) {
     reason = failed ? `failed: ${failed.error}` : clarified ? "asked instead of answering" : "no result";
   } else {
-    pass = resultsMatch(await gold(testCase.sql!), { columns: result.columns, rows: result.rows });
+    for (const sql of [testCase.sql!, ...(testCase.acceptSql ?? [])]) {
+      if (resultsMatch(await gold(sql), { columns: result.columns, rows: result.rows })) {
+        pass = true;
+        break;
+      }
+    }
     reason = pass ? "ok" : "wrong result";
     if (pass && testCase.category === "chart_follow_up" && !last("chart_generated")) {
       pass = false;
@@ -355,6 +417,7 @@ function summarize() {
     summary: {
       label,
       fixture,
+      book: bookPath ? args.get("book") : null,
       model: MODEL,
       cannedFinish: !REAL_FINISH,
       updatedAt: new Date().toISOString(),

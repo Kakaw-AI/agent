@@ -26,7 +26,9 @@ export class VerifyPromptBuilder {
       .map((table) => {
         const name = table.schemaName ? `${table.schemaName}.${table.name}` : table.name;
         const relations = table.foreignKeys.map((fk) => `${fk.sourceColumn} -> ${fk.targetTable}.${fk.targetColumn}`);
-        return `${name}(${table.columns.map((column) => column.name).join(", ")})${relations.length ? ` relations: ${relations.join("; ")}` : ""}`;
+        // The book's notes (units, codes, test rows) so the review does not undo what the draft got right.
+        const columns = table.columns.map((column) => (column.note ? `${column.name} [${column.note}]` : column.name));
+        return `${name}(${columns.join(", ")})${relations.length ? ` relations: ${relations.join("; ")}` : ""}${table.note ? ` note: ${table.note}` : ""}`;
       })
       .join("\n");
 

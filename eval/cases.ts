@@ -29,6 +29,8 @@ export type EvalCase = {
   question: string;
   /** Correct SQL for `question`. Absent for greetings and ambiguous cases. */
   sql?: string;
+  /** Other readings that also count as correct, e.g. with test rows left out. */
+  acceptSql?: string[];
   /** Earlier turns, replayed as conversation history with their results. */
   history?: EvalTurn[];
   /** Simulates a backend query-memory hit on the raw question text. */

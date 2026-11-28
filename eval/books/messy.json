@@ -1,0 +1,929 @@
+{
+  "model": "uberllm/deepseek/deepseek-v4.1-flash-1017",
+  "tokens": 103888,
+  "book": {
+    "overview": "This Messy ERP PostgreSQL database supports sales, purchasing, inventory, shipping, payments, returns, and master-data reporting; audit_log traces table changes. Sales are ord_hdr with ord_ln details; purchasing is po_hdr with po_ln; inventory is inv_bal; shipping is shp. Use tbl_cst as the canonical customer master, not tmp_import_2023 staging, and tbl_prd for products, emp_mst for employees. Promotions are defined in prm and linked by ord_prm; payments in pmt; returns in rtn. Amounts are often cents: ord_ln.unt_prc_c is cents and line revenue is qty * unt_prc_c * (1 - ln_disc) in cents; tbl_prd.unt_prc is assumed cents. Dates are DATE columns returned with UTC-shifted timestamps, so compare/group by date, not time. Exclude ord_hdr.is_tst = 1 test orders, and tmp_import_2023 cst_id=1 test account, for production reporting. ord_hdr.sts joins ref_sts with dom='ORD' as numeric codes; po_sts and return reasons are separate, not ref_sts.",
+    "tables": [
+      {
+        "schemaName": "public",
+        "name": "audit_log",
+        "purpose": "Each row is one audit event recording an insert, update, or delete against one of the ERP tables named in tbl. The log is used to trace changes over time, including the actor and source in payload.",
+        "caveats": [
+          "tbl is a table-name string, not a foreign key; filter by tbl to analyze events for a specific audited table.",
+          "payload->>'by' appears to be an employee number matching emp_mst.emp_no, but no foreign key is declared, so this join is probable rather than enforced.",
+          "Rows with op = 'D' record deletions; do not treat the audit log as current-state data without reconstructing changes."
+        ],
+        "columns": [
+          {
+            "name": "tbl",
+            "meaning": "Name of the audited table (e.g. tbl_prd, ord_hdr, tbl_cst, inv_bal); not a key to a single target table."
+          },
+          {
+            "name": "op",
+            "meaning": "Operation code: I = insert, U = update, D = delete."
+          },
+          {
+            "name": "ts",
+            "meaning": "Audit event timestamp with time zone."
+          },
+          {
+            "name": "payload",
+            "meaning": "JSONB event details; keys include by (probably employee number) and note (source such as manual, sync, or batch)."
+          }
+        ],
+        "relations": [],
+        "exampleQuestions": [
+          "How many audit events by operation type occurred for each audited table in 2024?",
+          "Which employees generated the most audit events, based on payload->>'by'?",
+          "What insert, update, and delete events were logged for ord_hdr in May 2024?"
+        ]
+      },
+      {
+        "schemaName": "public",
+        "name": "cst_addr",
+        "purpose": "Stores customer addresses, one row per address, tagged as billing or shipping and optionally marked as the customer's default address.",
+        "caveats": [],
+        "columns": [
+          {
+            "name": "cst_ref",
+            "meaning": "Customer reference; probably joins to public.tbl_cst.cst_id."
+          },
+          {
+            "name": "addr_typ",
+            "meaning": "Address type: B = billing, S = shipping (probably)."
+          },
+          {
+            "name": "is_dflt",
+            "meaning": "1 = default address for the customer, 0 = not default."
+          }
+        ],
+        "relations": [
+          {
+            "sourceColumn": "cst_ref",
+            "targetSchema": "public",
+            "targetTable": "tbl_cst",
+            "targetColumn": "cst_id",
+            "matchRate": 1
+          }
+        ],
+        "exampleQuestions": [
+          "How many billing and shipping addresses are there per city?",
+          "Which customers have a default billing address in Cairo?",
+          "List the default shipping addresses in Alexandria."
+        ]
+      },
+      {
+        "schemaName": "public",
+        "name": "emp_mst",
+        "purpose": "Employee master table: one row per employee, giving name, department, manager, hire date and termination date. It is the reference list of employees used to attribute sales reps and managers.",
+        "caveats": [
+          "term_dt is null (~80% of rows) for active employees; filter on term_dt IS NULL to get current staff.",
+          "emp_mst.emp_no is probably referenced by ord_hdr.rep_id, but that join is inferred from naming only and not verified.",
+          "Managers appear both as employees and as mgr_emp_no values; self-joins must alias the table."
+        ],
+        "columns": [
+          {
+            "name": "dept_cd",
+            "meaning": "Department code; joins ref_dept.dept_cd (SLS=Sales, OPS=Operations, FIN=Finance, WH=Warehouse)"
+          },
+          {
+            "name": "mgr_emp_no",
+            "meaning": "Employee number of the employee's manager; null for top-level employees (1002, 1004)"
+          },
+          {
+            "name": "hire_dt",
+            "meaning": "Date the employee was hired (date only)"
+          },
+          {
+            "name": "term_dt",
+            "meaning": "Termination date; null means the employee is still active"
+          }
+        ],
+        "relations": [
+          {
+            "sourceColumn": "dept_cd",
+            "targetSchema": "public",
+            "targetTable": "ref_dept",
+            "targetColumn": "dept_cd",
+            "matchRate": 1
+          }
+        ],
+        "exampleQuestions": [
+          "How many active employees are in each department?",
+          "Who are the employees hired after 2022 who have not been terminated?",
+          "Which employees report to manager 1001?"
+        ]
+      },
+      {
+        "schemaName": "public",
+        "name": "inv_bal",
+        "purpose": "Inventory balance snapshot with one row per warehouse-product pair giving the current quantity on hand and the reorder point for that pair.",
+        "caveats": [],
+        "columns": [
+          {
+            "name": "whs_ref",
+            "meaning": "Warehouse id; joins to whs.whs_id (1=Main DC, 2=Coastal, 3=Upper, 4=Canal)"
+          },
+          {
+            "name": "prd_ref",
+            "meaning": "Product id; joins to tbl_prd.prd_id"
+          },
+          {
+            "name": "qoh",
+            "meaning": "Quantity on hand in units at this warehouse for this product (0 means out of stock)"
+          },
+          {
+            "name": "rop",
+            "meaning": "Reorder point in units: the stock level at or below which the product should be reordered"
+          },
+          {
+            "name": "upd_ts",
+            "meaning": "Last update timestamp of the balance record; time of day is always 23:00:00 UTC, so it probably encodes a date only (UTC midnight of the following local day)"
+          }
+        ],
+        "relations": [
+          {
+            "sourceColumn": "whs_ref",
+            "targetSchema": "public",
+            "targetTable": "whs",
+            "targetColumn": "whs_id",
+            "matchRate": 1
+          },
+          {
+            "sourceColumn": "prd_ref",
+            "targetSchema": "public",
+            "targetTable": "tbl_prd",
+            "targetColumn": "prd_id",
+            "matchRate": 1
+          }
+        ],
+        "exampleQuestions": [
+          "Which warehouse-product pairs are at or below their reorder point?",
+          "What is the total quantity on hand per warehouse?",
+          "Which products have zero quantity on hand in any warehouse?"
+        ]
+      },
+      {
+        "schemaName": "public",
+        "name": "ord_hdr",
+        "purpose": "One row per sales order header, with customer, order date, status, channel, sales rep, discount, and test flag. Used to analyze order volumes, statuses, channels, and discounts.",
+        "caveats": [
+          "is_tst = 1 marks test orders (about 1% of the sample); exclude them for production reporting unless test orders are explicitly wanted.",
+          "rep_id is NULL for about 72% of rows; NULL means no assigned sales rep, not zero.",
+          "sts must be joined to ref_sts with dom='ORD' to get order status labels.",
+          "No foreign keys are declared; the listed joins are inferred from names and values."
+        ],
+        "columns": [
+          {
+            "name": "cst_ref",
+            "meaning": "Customer reference; joins to tbl_cst.cst_id. Values range 1-400 in sample."
+          },
+          {
+            "name": "ord_dt",
+            "meaning": "Order date encoded as yyyymmdd integer (e.g., 20240528)."
+          },
+          {
+            "name": "sts",
+            "meaning": "Order status code; join ref_sts on cd where dom='ORD': 10 New, 20 Paid, 30 Shipped, 40 Delivered, 90 Cancelled."
+          },
+          {
+            "name": "chnl",
+            "meaning": "Single-letter sales channel code; observed values P, R, W. No reference table defines them."
+          },
+          {
+            "name": "rep_id",
+            "meaning": "Sales rep employee number; joins emp_mst.emp_no. NULL for about 72% of orders (no assigned rep)."
+          },
+          {
+            "name": "disc_pct",
+            "meaning": "Order-level discount percent; sample values are 0, 5, and 10."
+          },
+          {
+            "name": "is_tst",
+            "meaning": "Test-order flag: 1 = test order, 0 = normal order."
+          }
+        ],
+        "relations": [
+          {
+            "sourceColumn": "cst_ref",
+            "targetSchema": "public",
+            "targetTable": "tbl_cst",
+            "targetColumn": "cst_id",
+            "matchRate": 1
+          },
+          {
+            "sourceColumn": "rep_id",
+            "targetSchema": "public",
+            "targetTable": "emp_mst",
+            "targetColumn": "emp_no",
+            "matchRate": 1
+          },
+          {
+            "sourceColumn": "sts",
+            "targetSchema": "public",
+            "targetTable": "ref_sts",
+            "targetColumn": "cd",
+            "matchRate": 1
+          }
+        ],
+        "exampleQuestions": [
+          "How many orders were placed each month in 2024 and 2025?",
+          "What is the count of orders by status and sales channel?",
+          "What is the average discount percentage by channel, excluding test orders?"
+        ]
+      },
+      {
+        "schemaName": "public",
+        "name": "ord_ln",
+        "purpose": "One row is a line item on a customer order, giving the product, quantity, unit price, and line discount for that order. The table is used for order-detail reporting and revenue calculations.",
+        "caveats": [
+          "Order header rows have an is_tst flag in ord_hdr; exclude orders where ord_hdr.is_tst is true for real sales reporting.",
+          "Cancelled orders (ord_hdr.sts = 90, see ref_sts domain ORD) still have line rows; filter on ord_hdr.sts if only valid orders are wanted.",
+          "unt_prc_c is stored in cents, so divide by 100 to get currency amounts.",
+          "Line revenue is qty * unt_prc_c * (1 - ln_disc) in cents."
+        ],
+        "columns": [
+          {
+            "name": "ol_id",
+            "meaning": "Order-line primary key (surrogate identifier)."
+          },
+          {
+            "name": "oh_ref",
+            "meaning": "Order header id; joins to ord_hdr.oh_id (order header id)."
+          },
+          {
+            "name": "prd_ref",
+            "meaning": "Product id; joins to tbl_prd.prd_id."
+          },
+          {
+            "name": "qty",
+            "meaning": "Quantity of the product ordered on this line, in units."
+          },
+          {
+            "name": "unt_prc_c",
+            "meaning": "Unit price in cents (e.g. 3523 = 35.23)."
+          },
+          {
+            "name": "ln_disc",
+            "meaning": "Line discount as a fraction of the unit price (0.15 = 15% off)."
+          }
+        ],
+        "relations": [
+          {
+            "sourceColumn": "oh_ref",
+            "targetSchema": "public",
+            "targetTable": "ord_hdr",
+            "targetColumn": "oh_id",
+            "matchRate": 1
+          },
+          {
+            "sourceColumn": "prd_ref",
+            "targetSchema": "public",
+            "targetTable": "tbl_prd",
+            "targetColumn": "prd_id",
+            "matchRate": 1
+          }
+        ],
+        "exampleQuestions": [
+          "What is the total quantity and revenue per product for all order lines?",
+          "Which order line has the highest line discount, and which order and product does it belong to?",
+          "How many line items and what total quantity does each order (oh_ref) contain?"
+        ]
+      },
+      {
+        "schemaName": "public",
+        "name": "ord_prm",
+        "purpose": "Junction table assigning a promotion to a sales order: one row links one order (oh_ref) to one promotion (prm_ref), recording which promotional discount applied to that order.",
+        "caveats": [
+          "No foreign keys are declared; join integrity is assumed from the names and value ranges only.",
+          "Only 454 rows exist against 3000 orders, so most orders have no promotion row; do not treat a missing row as a zero-percent discount record.",
+          "ord_hdr contains a test flag (is_tst); exclude test orders when counting promotion usage."
+        ],
+        "columns": [
+          {
+            "name": "oh_ref",
+            "meaning": "Order id; joins to ord_hdr.oh_id. In the 200-row sample every value was distinct, so probably at most one promotion per order."
+          },
+          {
+            "name": "prm_ref",
+            "meaning": "Promotion id; joins to prm.prm_id (1-5: WINTER24, SUMMER24, BF24, WINTER25, BF25)."
+          }
+        ],
+        "relations": [
+          {
+            "sourceColumn": "oh_ref",
+            "targetSchema": "public",
+            "targetTable": "ord_hdr",
+            "targetColumn": "oh_id",
+            "matchRate": 1
+          },
+          {
+            "sourceColumn": "prm_ref",
+            "targetSchema": "public",
+            "targetTable": "prm",
+            "targetColumn": "prm_id",
+            "matchRate": 1
+          }
+        ],
+        "exampleQuestions": [
+          "How many orders used each promotion code?",
+          "Which promotion gave the highest total discount amount on orders?",
+          "What is the average order value for orders with a promotion versus orders without one?"
+        ]
+      },
+      {
+        "schemaName": "public",
+        "name": "pmt",
+        "purpose": "One row is a single payment recorded against an order header, with the amount, payment method, date, and refund flag. The table is used to track customer payments (and refunds) tied to orders.",
+        "caveats": [
+          "Refund rows (rfnd_flg = 'Y') should be excluded or netted out when summing received payments.",
+          "No foreign key is declared, but oh_ref values match the ord_hdr.oh_id range; some oh_ref values may not resolve if orders were deleted."
+        ],
+        "columns": [
+          {
+            "name": "oh_ref",
+            "meaning": "Order header id of the order this payment applies to; joins to ord_hdr.oh_id"
+          },
+          {
+            "name": "amt_c",
+            "meaning": "Payment amount in cents (minor currency units), e.g. 67982 = 679.82"
+          },
+          {
+            "name": "mthd",
+            "meaning": "Payment method code: 1, 2, 3, 4 (1 most common); exact meaning of each code not derivable from the data (probably 1=card, 2=cash, etc.)"
+          },
+          {
+            "name": "pmt_dt",
+            "meaning": "Payment date as a date; timestamps shown at 22:00/23:00 UTC are likely date-only values rendered in local time"
+          },
+          {
+            "name": "rfnd_flg",
+            "meaning": "Refund flag: 'Y' = this payment is a refund, 'N' = normal payment"
+          }
+        ],
+        "relations": [
+          {
+            "sourceColumn": "oh_ref",
+            "targetSchema": "public",
+            "targetTable": "ord_hdr",
+            "targetColumn": "oh_id",
+            "matchRate": 1
+          }
+        ],
+        "exampleQuestions": [
+          "What is the total amount paid per payment method in 2025?",
+          "How many refunds (rfnd_flg = 'Y') were issued, and what is their total value?",
+          "Which orders have the largest total payments, and how many payment rows does each have?"
+        ]
+      },
+      {
+        "schemaName": "public",
+        "name": "po_hdr",
+        "purpose": "One row is a purchase order header, recording the supplier, warehouse, order date, and status for a purchase order. It is used to analyze and list purchase orders at the header level.",
+        "caveats": [
+          "po_sts uses C/R/O and is not covered by ref_sts, which contains only ORD numeric status codes; do not join po_sts to ref_sts."
+        ],
+        "columns": [
+          {
+            "name": "po_id",
+            "meaning": "purchase order primary key; one row per order header"
+          },
+          {
+            "name": "sup_ref",
+            "meaning": "supplier ID; joins to sup.sup_id"
+          },
+          {
+            "name": "whs_ref",
+            "meaning": "warehouse ID; joins to whs.whs_id"
+          },
+          {
+            "name": "po_dt",
+            "meaning": "purchase order date"
+          },
+          {
+            "name": "po_sts",
+            "meaning": "status code: C, R, or O; not defined in ref_sts; probably C=closed, R=received/released, O=open"
+          }
+        ],
+        "relations": [
+          {
+            "sourceColumn": "sup_ref",
+            "targetSchema": "public",
+            "targetTable": "sup",
+            "targetColumn": "sup_id",
+            "matchRate": 1
+          },
+          {
+            "sourceColumn": "whs_ref",
+            "targetSchema": "public",
+            "targetTable": "whs",
+            "targetColumn": "whs_id",
+            "matchRate": 1
+          }
+        ],
+        "exampleQuestions": [
+          "How many purchase orders were placed per supplier?",
+          "What is the count of purchase orders by status and month?",
+          "Which warehouse has the most purchase orders, and what is its name?"
+        ]
+      },
+      {
+        "schemaName": "public",
+        "name": "po_ln",
+        "purpose": "One row is a line item on a purchase order, recording the product, ordered and received quantities, and an associated cost. The table supports querying purchase order line details and receiving status.",
+        "caveats": [],
+        "columns": [
+          {
+            "name": "po_ref",
+            "meaning": "Purchase order header ID; joins to po_hdr.po_id."
+          },
+          {
+            "name": "prd_ref",
+            "meaning": "Product ID; joins to tbl_prd.prd_id."
+          },
+          {
+            "name": "qty_ord",
+            "meaning": "Ordered quantity in units."
+          },
+          {
+            "name": "qty_rcv",
+            "meaning": "Received quantity in units; 0 means none received, and values below qty_ord indicate partial receipt."
+          },
+          {
+            "name": "cst_c",
+            "meaning": "Probably unit cost in cents (e.g. 797 = $7.97); exact semantics not confirmed."
+          }
+        ],
+        "relations": [
+          {
+            "sourceColumn": "po_ref",
+            "targetSchema": "public",
+            "targetTable": "po_hdr",
+            "targetColumn": "po_id",
+            "matchRate": 1
+          },
+          {
+            "sourceColumn": "prd_ref",
+            "targetSchema": "public",
+            "targetTable": "tbl_prd",
+            "targetColumn": "prd_id",
+            "matchRate": 1
+          }
+        ],
+        "exampleQuestions": [
+          "Which purchase order lines have received less than the ordered quantity?",
+          "What is the total ordered quantity by purchase order?",
+          "For each product, what quantities were ordered and received?"
+        ]
+      },
+      {
+        "schemaName": "public",
+        "name": "prm",
+        "purpose": "Stores promotion/discount definitions: each row is one promotion code with a percent discount and a validity date range.",
+        "caveats": [
+          "vld_frm and vld_to are DATE columns; the sample ISO timestamps are shifted to UTC (e.g. 2024-05-31T22:00:00Z is probably local 2024-06-01), so filter by date rather than displayed time.",
+          "No foreign key is declared; the ord_prm.prm_ref join is inferred from naming and should be verified against data."
+        ],
+        "columns": [
+          {
+            "name": "prm_cd",
+            "meaning": "Promotion code, e.g. SUMMER24, WINTER25, BF24/BF25 (probably Black Friday); unique per promotion."
+          },
+          {
+            "name": "pct_off",
+            "meaning": "Discount percentage off (15 means 15% off), not a fraction."
+          },
+          {
+            "name": "vld_frm",
+            "meaning": "First date the promotion is valid; DATE column. Sample timestamps are UTC renderings of local midnight (probably UTC+2), so use date semantics."
+          },
+          {
+            "name": "vld_to",
+            "meaning": "Last date the promotion is valid, probably inclusive; DATE column with same timezone rendering as vld_frm."
+          }
+        ],
+        "relations": [
+          {
+            "sourceColumn": "prm_id",
+            "targetSchema": "public",
+            "targetTable": "ord_prm",
+            "targetColumn": "prm_ref",
+            "matchRate": 1
+          }
+        ],
+        "exampleQuestions": [
+          "Which promotion code gave 25% off in November 2024?",
+          "What discount and validity period does BF24 have?",
+          "Which promotions were active on 2024-11-25?"
+        ]
+      },
+      {
+        "schemaName": "public",
+        "name": "ref_cat",
+        "purpose": "One row per product category, organized as a hierarchy where each category may optionally belong to a parent category. Used to classify products (tbl_prd.cat_id) and roll categories up into broader groups.",
+        "caveats": [
+          "prnt_cat_id is NULL for root/top-level categories (e.g., Electronics, Home, Office), so use a LEFT JOIN when walking or displaying the hierarchy.",
+          "Each category's parent is usually the top-level category id (1, 2, or 3), but this is based on only 10 sampled rows of 32; deeper nesting may exist in unsampled rows."
+        ],
+        "columns": [
+          {
+            "name": "prnt_cat_id",
+            "meaning": "Parent category's cat_id; NULL for top-level categories. Self-reference into ref_cat.cat_id."
+          }
+        ],
+        "relations": [],
+        "exampleQuestions": [
+          "List all top-level product categories.",
+          "Show all subcategories under Electronics.",
+          "How many products are in each top-level category?"
+        ]
+      },
+      {
+        "schemaName": "public",
+        "name": "ref_dept",
+        "purpose": "Reference table of departments; one row per department code and its display name. Used to label department codes such as those on employees (emp_mst.dept_cd).",
+        "caveats": [],
+        "columns": [
+          {
+            "name": "dept_cd",
+            "meaning": "Short department code (SLS=Sales, FIN=Finance, OPS=Operations, WH=Warehouse); referenced by emp_mst.dept_cd"
+          }
+        ],
+        "relations": [],
+        "exampleQuestions": [
+          "Which departments exist in the company?",
+          "How many employees are in each department?",
+          "What is the department name for code 'SLS'?"
+        ]
+      },
+      {
+        "schemaName": "public",
+        "name": "ref_rgn",
+        "purpose": "Small lookup table of sales regions: one row per region, giving the short region code and its full name. Used to label customers (tbl_cst.rgn_cd) by region.",
+        "caveats": [
+          "The relations above are inferred from matching single-letter values; no foreign key is declared.",
+          "tmp_import_2023 looks like a staging/import copy of tbl_cst and probably should not be counted alongside it."
+        ],
+        "columns": [
+          {
+            "name": "rgn_cd",
+            "meaning": "Region code, a single letter (N=North, E=East, W=West, C=Central, S=South); join key used by customer tables"
+          },
+          {
+            "name": "rgn_desc",
+            "meaning": "Full region name matching the code (e.g. N = North)"
+          }
+        ],
+        "relations": [
+          {
+            "sourceColumn": "rgn_cd",
+            "targetSchema": "public",
+            "targetTable": "tbl_cst",
+            "targetColumn": "rgn_cd",
+            "matchRate": 1
+          }
+        ],
+        "exampleQuestions": [
+          "How many customers are in each region?",
+          "List the region code and name for every region.",
+          "Which region has the most customers with an active flag set?"
+        ]
+      },
+      {
+        "schemaName": "public",
+        "name": "ref_sts",
+        "purpose": "Small status/domain lookup table mapping short status codes to human-readable descriptions; one row is a valid code within a domain (currently only the ORD order-status domain).",
+        "caveats": [
+          "Only 5 rows, all for dom = 'ORD'; do not assume other domains exist.",
+          "Join ord_hdr.sts to cd as smallint (10/20/30/40/90), filtering dom = 'ORD' — values are numeric, not the text labels."
+        ],
+        "columns": [
+          {
+            "name": "dom",
+            "meaning": "Code domain/namespace the status belongs to; only 'ORD' (order status) present"
+          },
+          {
+            "name": "cd",
+            "meaning": "Status code as a smallint: 10 = New, 20 = Paid, 30 = Shipped, 40 = Delivered, 90 = Cancelled"
+          },
+          {
+            "name": "dsc",
+            "meaning": "Human-readable label for the code (New, Paid, Shipped, Delivered, Cancelled)"
+          }
+        ],
+        "relations": [],
+        "exampleQuestions": [
+          "What are the possible order statuses and their labels?",
+          "How many orders have status 90 (Cancelled)?",
+          "Which status code means 'Shipped'?"
+        ]
+      },
+      {
+        "schemaName": "public",
+        "name": "rtn",
+        "purpose": "One row per returned unit-group of a single order line: records a return against an order line (ol_ref) with the quantity returned, the reason, and the date. Used to analyze returns by reason and time.",
+        "caveats": [
+          "rsn_cd values (DMG, WRG, LATE, OTH) are not in ref_sts; ref_sts only covers the ORD status domain (10=New, 20=Paid, 30=Shipped, 40=Delivered, 90=Cancelled).",
+          "rtn_dt is a date column but is displayed with a timezone offset; compare/group by date only.",
+          "None of the 220 rows appear to be test data, but order-level test flags live in ord_hdr.is_tst — join through ord_ln if test orders must be excluded."
+        ],
+        "columns": [
+          {
+            "name": "rsn_cd",
+            "meaning": "Return reason code: DMG = damaged, WRG = wrong item, LATE = late delivery, OTH = other (expansions are probable; no reference table exists for these codes)."
+          },
+          {
+            "name": "ol_ref",
+            "meaning": "Order line id of the line being returned; joins to ord_ln.ol_id."
+          },
+          {
+            "name": "qty",
+            "meaning": "Number of units returned on this line."
+          },
+          {
+            "name": "rtn_dt",
+            "meaning": "Date the return was recorded (a plain date; sample values show a UTC-offset timestamp artifact, so cast to date)."
+          }
+        ],
+        "relations": [
+          {
+            "sourceColumn": "ol_ref",
+            "targetSchema": "public",
+            "targetTable": "ord_ln",
+            "targetColumn": "ol_id",
+            "matchRate": 1
+          }
+        ],
+        "exampleQuestions": [
+          "How many returns were made for each reason code?",
+          "What is the total quantity returned per month?",
+          "Which order lines have the most returned units?"
+        ]
+      },
+      {
+        "schemaName": "public",
+        "name": "shp",
+        "purpose": "One row per shipment (outbound dispatch) of an order from a warehouse: it records the carrier, ship date, delivery date and tracking number. It is the shipping/delivery leg of the order lifecycle, linked to orders via oh_ref and to warehouses via whs_ref.",
+        "caveats": [
+          "dlv_dt is NULL for about 14% of rows, meaning the shipment has not been delivered yet; exclude NULLs when computing delivery durations or delivered-on-time metrics.",
+          "shp_dt and dlv_dt are dates but are returned as timestamps at 22:00/23:00 UTC (local midnight); cast to date before comparing or grouping by day.",
+          "trk_no is derived from oh_ref, so it carries no independent information and is not a key."
+        ],
+        "columns": [
+          {
+            "name": "shp_id",
+            "meaning": "Surrogate primary key of the shipment row (not the order or tracking number)."
+          },
+          {
+            "name": "oh_ref",
+            "meaning": "Order header id (ord_hdr.oh_id) this shipment fulfills; one order ships as exactly one row here (also equals the numeric part of trk_no)."
+          },
+          {
+            "name": "carr_cd",
+            "meaning": "Carrier code: DHL, ARX and LOC (LOC = local/own fleet, probably); no reference table given."
+          },
+          {
+            "name": "shp_dt",
+            "meaning": "Date the shipment left the warehouse (date only; stored as timestamptz at 22:00/23:00 UTC, effectively previous-day midnight in local time)."
+          },
+          {
+            "name": "dlv_dt",
+            "meaning": "Date the shipment was delivered (date only, same UTC offset pattern). NULL means not yet delivered / still in transit."
+          },
+          {
+            "name": "trk_no",
+            "meaning": "Tracking number string formatted as 'TRK' + oh_ref zero-padded to 7 digits (e.g. oh_ref 595 -> TRK0000595); not an independent identifier."
+          }
+        ],
+        "relations": [
+          {
+            "sourceColumn": "oh_ref",
+            "targetSchema": "public",
+            "targetTable": "ord_hdr",
+            "targetColumn": "oh_id",
+            "matchRate": 1
+          },
+          {
+            "sourceColumn": "whs_ref",
+            "targetSchema": "public",
+            "targetTable": "whs",
+            "targetColumn": "whs_id",
+            "matchRate": 1
+          }
+        ],
+        "exampleQuestions": [
+          "How many shipments were sent per carrier (carr_cd) in 2025?",
+          "What is the average number of days between shp_dt and dlv_dt per warehouse (whs_ref)?",
+          "Which orders have not yet been delivered (dlv_dt is NULL), and from which warehouse are they shipping?"
+        ]
+      },
+      {
+        "schemaName": "public",
+        "name": "sup",
+        "purpose": "One row per supplier in the ERP master data. Each row identifies a supplier (vendor) by its internal id and name, plus the country it is based in.",
+        "caveats": [
+          "Supplier names are fabricated with a trailing number matching sup_id; name text is not a reliable key or filter.",
+          "Only 15 suppliers exist; no soft-delete or test flags are present, so all rows are presumably active."
+        ],
+        "columns": [
+          {
+            "name": "sup_nm",
+            "meaning": "Supplier display name. Names are synthetic and carry a numeric suffix equal to sup_id (e.g. 'Cedar Industries 7' has sup_id 7), so do not match suppliers by name — use sup_id."
+          },
+          {
+            "name": "ctry_iso2",
+            "meaning": "Supplier country as a 2-letter ISO 3166-1 alpha-2 code (TR, CN, IN, DE, AE, EG); not a full country name."
+          }
+        ],
+        "relations": [
+          {
+            "sourceColumn": "sup_id",
+            "targetSchema": "public",
+            "targetTable": "po_hdr",
+            "targetColumn": "sup_ref",
+            "matchRate": 1
+          }
+        ],
+        "exampleQuestions": [
+          "How many suppliers do we have per country?",
+          "List all suppliers based in Turkey (ctry_iso2 = 'TR').",
+          "Which suppliers have purchase orders in po_hdr?"
+        ]
+      },
+      {
+        "schemaName": "public",
+        "name": "tbl_cst",
+        "purpose": "One row is a customer master record: a customer with its type, region, creation date, active status, and credit limit. The table is the canonical customer list for the ERP.",
+        "caveats": [
+          "actv_flg = 'N' marks inactive customers; exclude them for active-customer counts unless inactive customers are explicitly requested.",
+          "public.tmp_import_2023 appears to be a separate staging/import copy of customer data (250 rows, imp_batch); do not treat it as the canonical customer master or join to it for current customer details."
+        ],
+        "columns": [
+          {
+            "name": "cst_typ",
+            "meaning": "Customer type: 1 = retail, 2 = wholesale, 3 = distributor."
+          },
+          {
+            "name": "rgn_cd",
+            "meaning": "Region code: N = North, S = South, E = East, W = West, C = Central; joins to ref_rgn.rgn_cd."
+          },
+          {
+            "name": "crt_dt",
+            "meaning": "Customer creation date; stored as a date. Sample timestamps show 22:00/23:00 UTC, likely timezone rendering artifacts."
+          },
+          {
+            "name": "actv_flg",
+            "meaning": "Active flag: Y = active, N = inactive."
+          },
+          {
+            "name": "cr_lmt",
+            "meaning": "Credit limit; numeric amount, probably in whole currency units (e.g., 5000 = 5,000 units), not cents."
+          }
+        ],
+        "relations": [
+          {
+            "sourceColumn": "cst_id",
+            "targetSchema": "public",
+            "targetTable": "cst_addr",
+            "targetColumn": "cst_ref",
+            "matchRate": 1
+          },
+          {
+            "sourceColumn": "rgn_cd",
+            "targetSchema": "public",
+            "targetTable": "ref_rgn",
+            "targetColumn": "rgn_cd",
+            "matchRate": 1
+          }
+        ],
+        "exampleQuestions": [
+          "How many active customers are there by region?",
+          "What is the average credit limit by customer type for active customers?",
+          "List customers created in 2024 with a credit limit above 50,000."
+        ]
+      },
+      {
+        "schemaName": "public",
+        "name": "tbl_prd",
+        "purpose": "One row is a product (SKU) in the ERP catalog, with category, unit price, status, and weight. It is used to look up product attributes and join to sales, inventory, and purchasing lines.",
+        "caveats": [
+          "stat meanings are undocumented and inferred from sample distribution, not from a reference table.",
+          "unt_prc is assumed to be in cents; currency is not stored in this table."
+        ],
+        "columns": [
+          {
+            "name": "prd_cd",
+            "meaning": "Product SKU code, formatted SKU-00001 through SKU-00150."
+          },
+          {
+            "name": "unt_prc",
+            "meaning": "Probably unit price in cents (e.g., 209525 ≈ 2,095.25); no currency column is present."
+          },
+          {
+            "name": "stat",
+            "meaning": "Probably product status code: 1 = active (120 rows), 0 = inactive (17), 2 = discontinued (13); no lookup table provided."
+          },
+          {
+            "name": "wt_g",
+            "meaning": "Product weight in grams."
+          }
+        ],
+        "relations": [
+          {
+            "sourceColumn": "cat_id",
+            "targetSchema": "public",
+            "targetTable": "ref_cat",
+            "targetColumn": "cat_id",
+            "matchRate": 1
+          }
+        ],
+        "exampleQuestions": [
+          "How many products are in each category?",
+          "What is the average unit price by product category?",
+          "Which products weigh more than 10 kg?"
+        ]
+      },
+      {
+        "schemaName": "public",
+        "name": "tmp_import_2023",
+        "purpose": "One row is one customer record in a 2023 import batch. The table appears to be a staging/import snapshot of customer data, probably for loading into tbl_cst.",
+        "caveats": [
+          "Row cst_id=1 is 'TEST ACCOUNT - DO NOT USE'; exclude it from customer counts and joins.",
+          "This is a temporary/staging import table (tmp_ prefix), probably a one-time 2023 load snapshot, not the authoritative current customer master; use tbl_cst for live data."
+        ],
+        "columns": [
+          {
+            "name": "cst_id",
+            "meaning": "Customer identifier; values 1–250 here and probably join to tbl_cst.cst_id."
+          },
+          {
+            "name": "rgn_cd",
+            "meaning": "Region code; N/S/E/W/C map to ref_rgn.rgn_cd (North/South/East/West/Central)."
+          },
+          {
+            "name": "cst_typ",
+            "meaning": "Customer type code 1, 2, or 3; no lookup table is provided, so exact meanings are unknown."
+          },
+          {
+            "name": "imp_batch",
+            "meaning": "Import batch identifier B1–B9 showing which load batch the customer record came in."
+          }
+        ],
+        "relations": [
+          {
+            "sourceColumn": "cst_id",
+            "targetSchema": "public",
+            "targetTable": "tbl_cst",
+            "targetColumn": "cst_id",
+            "matchRate": 1
+          },
+          {
+            "sourceColumn": "rgn_cd",
+            "targetSchema": "public",
+            "targetTable": "ref_rgn",
+            "targetColumn": "rgn_cd",
+            "matchRate": 1
+          }
+        ],
+        "exampleQuestions": [
+          "How many customer records are in each import batch?",
+          "Which regions have the most customers in the 2023 import?",
+          "List customers in import batch B7, excluding the test account."
+        ]
+      },
+      {
+        "schemaName": "public",
+        "name": "whs",
+        "purpose": "Warehouse master table: one row per physical warehouse, identified by whs_id, with its short name and the city it sits in.",
+        "caveats": [
+          "Only 4 warehouses exist; joins on whs_ref values outside 1-4 will not match.",
+          "Sample values match inv_bal.whs_ref / shp.whs_ref / po_hdr.whs_ref by name and range, but no foreign key is declared, so referential integrity is not enforced."
+        ],
+        "columns": [
+          {
+            "name": "whs_id",
+            "meaning": "Warehouse primary key, referenced by inv_bal.whs_ref, shp.whs_ref and po_hdr.whs_ref."
+          },
+          {
+            "name": "whs_nm",
+            "meaning": "Short warehouse name (Main DC, Coastal, Upper, Canal); not guaranteed unique in general."
+          }
+        ],
+        "relations": [
+          {
+            "sourceColumn": "whs_id",
+            "targetSchema": "public",
+            "targetTable": "inv_bal",
+            "targetColumn": "whs_ref",
+            "matchRate": 1
+          }
+        ],
+        "exampleQuestions": [
+          "How many warehouses are there and in which cities?",
+          "Which warehouse is located in Suez?",
+          "What is the id of the Main DC warehouse?"
+        ]
+      }
+    ]
+  }
+}

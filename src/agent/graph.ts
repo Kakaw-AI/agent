@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { awaitAllCallbacks } from "@langchain/core/callbacks/promises";
 import { capture } from "@latitude-data/telemetry";
 import { END, START, StateGraph } from "@langchain/langgraph";
+import { withBook } from "../improver/book.js";
 import { latitude } from "../telemetry.js";
 import type { AgentRunRequest, AgentStreamEvent } from "../types.js";
 import { execute } from "./execute.js";
@@ -175,7 +176,8 @@ async function* run(request: AgentRunRequest, logger: RunLogger, signal?: AbortS
  * With Latitude configured, the turn is one trace: every node and model call
  * runs inside the capture scope, and a failed turn is marked as an error.
  */
-export async function* streamAgent(request: AgentRunRequest, signal?: AbortSignal): AsyncGenerator<AgentStreamEvent> {
+export async function* streamAgent(incoming: AgentRunRequest, signal?: AbortSignal): AsyncGenerator<AgentStreamEvent> {
+  const request = { ...incoming, knowledge: withBook(incoming.knowledge) };
   yield { type: "message_started", data: { messageId: request.messageId } };
   const logger = new RunLogger(request);
 

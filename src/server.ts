@@ -5,9 +5,11 @@ import { checkSignatureHeaders, SignatureError, verifyIncomingSignature } from "
 import { loadInfisicalSecrets } from "./config/infisical.js";
 import { syncDatabase } from './database/knowledge.js';
 import { streamAgent } from "./agent/graph.js";
+import { improveOverview } from "./improver/overview.js";
+import { improveTable } from "./improver/table.js";
 import { assertPublicUrl } from "./net/public-host.js";
 import { emitLog, latitude, shutdownTelemetry } from "./telemetry.js";
-import type { AgentRunRequest, AgentSyncRequest } from "./types.js";
+import type { AgentImproveOverviewRequest, AgentImproveTableRequest, AgentRunRequest, AgentSyncRequest } from "./types.js";
 
 
 const server = createServer(async (request, response) => {
@@ -33,6 +35,23 @@ const server = createServer(async (request, response) => {
       const payload = JSON.parse(rawBody) as AgentSyncRequest;
       const result = await syncDatabase(payload.database);
 
+      writeJson(response, 200, result);
+      return;
+    }
+
+    if (request.url === "/api/improve/table" || request.url === "/api/improve/overview") {
+      const payload = JSON.parse(rawBody) as AgentImproveTableRequest & AgentImproveOverviewRequest;
+      if (payload.llm?.baseUrl) {
+        await assertPublicUrl(payload.llm.baseUrl);
+      }
+      const cancel = new AbortController();
+      response.on("close", () => {
+        if (!response.writableFinished) cancel.abort();
+      });
+      const result =
+        request.url === "/api/improve/table"
+          ? await improveTable(payload, cancel.signal)
+          : await improveOverview(payload, cancel.signal);
       writeJson(response, 200, result);
       return;
     }

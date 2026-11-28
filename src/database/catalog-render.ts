@@ -56,19 +56,20 @@ export function renderCatalogLine(table: DatabaseCatalogTable): string {
   const columns = table.columns
     .map(
       (column) =>
-        `${column.name} (${column.dataType}${column.isPrimaryKey ? ", PK" : ""}${column.isNullable ? "" : ", NOT NULL"}${renderSampleValues(column)})`,
+        `${column.name} (${column.dataType}${column.isPrimaryKey ? ", PK" : ""}${column.isNullable ? "" : ", NOT NULL"}${renderSampleValues(column)}${column.note ? `; ${column.note}` : ""})`,
     )
     .join(", ");
 
   const relationships =
     table.foreignKeys.length > 0
       ? table.foreignKeys
-          .map((fk) => `${fk.sourceColumn} -> ${fk.targetTable}.${fk.targetColumn}`)
+          .map((fk) => `${fk.sourceColumn} -> ${fk.targetTable}.${fk.targetColumn}${fk.inferred ? " (not declared, confirmed in the data)" : ""}`)
           .join("; ")
       : "none";
 
   const tablePrefix = table.schemaName ? `${table.schemaName}.` : "";
-  return `${tablePrefix}${table.name}: ${columns}. relationships: ${relationships}`;
+  const note = table.note ? `. About this table: ${table.note}` : "";
+  return `${tablePrefix}${table.name}: ${columns}. relationships: ${relationships}${note}`;
 }
 
 export function renderCatalog(tables: DatabaseCatalogTable[]): string {

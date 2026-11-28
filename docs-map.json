@@ -4,6 +4,11 @@
   "docsPath": "src/content/docs",
   "rules": [
     {
+      "paths": ["src/improver/**"],
+      "docs": ["data/improve-accuracy.mdx", "privacy-and-security.mdx"],
+      "architecture": ["04-data-and-sync.md"]
+    },
+    {
       "paths": ["src/agent/**", "src/prompts/**"],
       "docs": ["how-it-works.mdx", "chat/asking-questions.mdx", "troubleshooting.mdx"],
       "architecture": ["03-agent.md"]

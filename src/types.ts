@@ -32,6 +32,8 @@ export type DatabaseCatalogColumn = {
   isPrimaryKey: boolean;
   ordinalPosition: number;
   sampleValues?: unknown[];
+  /** What the column means, from the knowledge book. Set by `withBook`, never stored. */
+  note?: string;
 };
 
 export type DatabaseCatalogIndex = {
@@ -49,6 +51,8 @@ export type DatabaseCatalogForeignKey = {
   targetColumn: string;
   onUpdate?: string | null;
   onDelete?: string | null;
+  /** Found by the Improver and checked against the data, not declared in the schema. */
+  inferred?: boolean;
 };
 
 export type DatabaseCatalogTable = {
@@ -62,12 +66,42 @@ export type DatabaseCatalogTable = {
    */
   indexes?: DatabaseCatalogIndex[];
   foreignKeys: DatabaseCatalogForeignKey[];
+  /** What the table holds and what to watch for, from the knowledge book. Set by `withBook`. */
+  note?: string;
+};
+
+/** A join the Improver proposed and a query confirmed. */
+export type BookRelation = {
+  sourceColumn: string;
+  targetSchema?: string | null;
+  targetTable: string;
+  targetColumn: string;
+  /** Share of sampled source values found in the target, 0 to 1. */
+  matchRate: number;
+};
+
+/** One table's page in the knowledge book. */
+export type BookTablePage = {
+  schemaName?: string | null;
+  name: string;
+  purpose: string;
+  caveats: string[];
+  columns: Array<{ name: string; meaning: string }>;
+  relations: BookRelation[];
+  exampleQuestions: string[];
+};
+
+/** What the Improver learned about a database, sent with every run once it exists. */
+export type DatabaseBook = {
+  overview?: string;
+  tables: BookTablePage[];
 };
 
 export type DatabaseKnowledgeRuntime = {
   schemaFingerprint: string | null;
   summary: string;
   tables: DatabaseCatalogTable[];
+  book?: DatabaseBook;
 };
 
 export type AgentDatabaseRuntime = {
@@ -134,6 +168,33 @@ export type AgentSyncResponse = {
     tables: DatabaseCatalogTable[];
   };
   error?: string;
+};
+
+export type AgentImproveTableRequest = {
+  requestId: string;
+  database: AgentDatabaseRuntime;
+  llm: AgentLlmRuntime;
+  /** The synced catalog: the table to read, and the others it may join. */
+  knowledge: DatabaseKnowledgeRuntime;
+  table: { schemaName?: string | null; name: string };
+};
+
+export type AgentImproveTableResponse = {
+  page: BookTablePage;
+  tokenUsage: TokenUsage | null;
+};
+
+export type AgentImproveOverviewRequest = {
+  requestId: string;
+  database: AgentDatabaseRuntime;
+  llm: AgentLlmRuntime;
+  /** Carries the finished table pages in `book.tables`. */
+  knowledge: DatabaseKnowledgeRuntime;
+};
+
+export type AgentImproveOverviewResponse = {
+  overview: string;
+  tokenUsage: TokenUsage | null;
 };
 
 export type TokenUsage = {
