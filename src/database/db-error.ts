@@ -16,6 +16,7 @@ export type DbErrorKind =
   | "undefined_function"
   | "ambiguous_column"
   | "syntax"
+  | "timeout"
   | "other";
 
 export type NormalizedDbError = {
@@ -38,6 +39,8 @@ const POSTGRES_CODE_KINDS: Record<string, DbErrorKind> = {
   "42883": "undefined_function",
   "42702": "ambiguous_column",
   "42601": "syntax",
+  // query_canceled: statement_timeout.
+  "57014": "timeout",
 };
 
 const IDENTIFIER_PATTERNS: Array<[RegExp, DbErrorKind]> = [
@@ -99,6 +102,11 @@ export function normalizeDbError(error: unknown): NormalizedDbError {
   }
 
   // Covers SQLite, and MongoDB queries that are not valid JSON (mongo.ts).
+  // Our own wrapper for every provider (see query.ts and mongo.ts).
+  if (kind === "other" && /ran longer than \d+s and was cancelled|statement timeout/i.test(message)) {
+    kind = "timeout";
+  }
+
   if (kind === "other" && /syntax error/i.test(message)) {
     kind = "syntax";
   }
@@ -177,6 +185,14 @@ export function describeDbErrorForPrompt(
   lines.push(
     "Use only identifiers that appear in the catalog in the system prompt.",
   );
+
+  if (error.kind === "timeout") {
+    // The query was valid; it read too much. Without saying so, the rewrite
+    // tends to resend the same plan and time out again.
+    lines.push(
+      "The query is valid but too slow: it read too many rows. Rewrite it to read fewer: filter with plain conditions on stored values first (a date or number range, equality), not with a function computed on every row (EXTRACT, date_part, $expr, $month, $year inside a filter); filter before any join or $lookup; compute derived values such as a month or season only after filtering, in the grouping. If the question covers all rows, keep the plan simple and aggregate once.",
+    );
+  }
 
   return lines.join("\n");
 }

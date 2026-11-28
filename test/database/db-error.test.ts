@@ -117,6 +117,18 @@ describe("normalizeDbError", () => {
   });
 });
 
+describe("timeouts", () => {
+  it("classifies our timeout message and Postgres query_canceled", () => {
+    expect(normalizeDbError(new Error("The query ran longer than 30s and was cancelled.")).kind).toBe("timeout");
+    expect(normalizeDbError(postgresError("canceling statement due to statement timeout", { code: "57014" })).kind).toBe("timeout");
+  });
+
+  it("tells the rewrite to read fewer rows", () => {
+    const error = normalizeDbError(new Error("The query ran longer than 30s and was cancelled."));
+    expect(describeDbErrorForPrompt(error, buildSchemaIndex(KNOWLEDGE), "SELECT 1")).toContain("too slow");
+  });
+});
+
 describe("describeDbErrorForPrompt", () => {
   it("renders the hint and the nearest catalog columns", () => {
     const error = normalizeDbError(
