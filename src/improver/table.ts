@@ -22,10 +22,10 @@ const TablePageSchema = z.object({
 const SYSTEM_PROMPT = [
   "You document one table of a database so that another model can write correct queries against it later.",
   "You see the table's columns, statistics over a random sample of its rows, some sample rows, the other tables in the database, and the full contents of its small reference tables.",
-  "purpose: one or two sentences on what one row is and what the table is for.",
-  "columns: for every column whose meaning is not obvious from its name, a short meaning (under 140 characters). Say what codes and flags stand for (\"90 = cancelled, see ref_sts\"), the unit of amounts (\"price in cents\"), and how dates are encoded (\"order date as a yyyymmdd integer\"). Leave out columns that need no explanation.",
+  "purpose: one sentence on what one row is and what the table is for.",
+  "columns: at most 8, only the columns a query writer would get wrong without a note: codes, flags, units, encodings and misleading names. A short meaning each (under 100 characters). Say what codes and flags stand for (\"90 = cancelled, see ref_sts\"), the unit of amounts (\"price in cents\"), and how dates are encoded (\"order date as a yyyymmdd integer\"). Leave out every column whose name already says what it holds.",
   "relations: columns that hold the key of another table, even when no foreign key is declared. Name the target table and column exactly as listed. Only propose a join the names and values support; each one is checked against the data.",
-  "caveats: rows or tables a query must treat specially, for example test rows to exclude, soft-deleted rows, or a table that is a stale copy of another. Empty when there are none.",
+  "caveats: rows or tables a query must treat specially, for example test rows to exclude, soft-deleted rows, or a table that is a stale copy of another. At most two, one sentence each. Empty when there are none.",
   "exampleQuestions: two or three questions a user could ask that this table answers.",
   "State only what the data shows. When a meaning is a guess, say \"probably\".",
 ].join("\n");

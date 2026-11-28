@@ -5,7 +5,7 @@
     "book": "books/messy.json",
     "model": "uberllm/deepseek/deepseek-v4.1-flash-1017",
     "cannedFinish": true,
-    "updatedAt": "2026-11-28T15:20:36.160Z",
+    "updatedAt": "2026-11-28T16:48:14.546Z",
     "passed": "26/26",
     "byCategory": {
       "basic": "4/4",
@@ -18,9 +18,9 @@
     },
     "overAsked": 0,
     "avgLlmCalls": 2,
-    "avgInputTokens": 13746,
-    "avgOutputTokens": 337,
-    "avgSeconds": 5.7
+    "avgInputTokens": 11229,
+    "avgOutputTokens": 373,
+    "avgSeconds": 6.2
   },
   "results": [
     {
@@ -31,16 +31,16 @@
       "reason": "ok",
       "clarified": false,
       "expectedSql": "SELECT COUNT(*) FROM tbl_cst",
-      "agentSql": "SELECT count(*) AS customer_count\nFROM public.tbl_cst;",
+      "agentSql": "SELECT COUNT(*) AS customer_count\nFROM public.tbl_cst;",
       "rowCount": 1,
       "answer": "Here are the results.",
       "path": [
         "verification: true"
       ],
-      "seconds": 4.6,
+      "seconds": 6.6,
       "llmCalls": 2,
-      "inputTokens": 13379,
-      "outputTokens": 321
+      "inputTokens": 11177,
+      "outputTokens": 423
     },
     {
       "id": "m02",
@@ -56,10 +56,10 @@
       "path": [
         "verification: true"
       ],
-      "seconds": 4.3,
+      "seconds": 4.7,
       "llmCalls": 2,
-      "inputTokens": 13392,
-      "outputTokens": 171
+      "inputTokens": 11190,
+      "outputTokens": 215
     },
     {
       "id": "m03",
@@ -75,10 +75,10 @@
       "path": [
         "verification: true"
       ],
-      "seconds": 4.9,
+      "seconds": 4.3,
       "llmCalls": 2,
-      "inputTokens": 13396,
-      "outputTokens": 267
+      "inputTokens": 11194,
+      "outputTokens": 276
     },
     {
       "id": "m04",
@@ -88,16 +88,16 @@
       "reason": "ok",
       "clarified": false,
       "expectedSql": "SELECT COUNT(*) FROM tbl_cst WHERE rgn_cd = 'N'",
-      "agentSql": "SELECT COUNT(*) AS customer_count\nFROM public.tbl_cst\nWHERE rgn_cd = 'N';",
+      "agentSql": "SELECT COUNT(*) AS customer_count\nFROM public.tbl_cst\nWHERE rgn_cd = 'N'",
       "rowCount": 1,
       "answer": "Here are the results.",
       "path": [
         "verification: true"
       ],
-      "seconds": 3.9,
+      "seconds": 6.1,
       "llmCalls": 2,
-      "inputTokens": 13392,
-      "outputTokens": 297
+      "inputTokens": 11172,
+      "outputTokens": 405
     },
     {
       "id": "m05",
@@ -107,16 +107,16 @@
       "reason": "ok",
       "clarified": false,
       "expectedSql": "SELECT r.rgn_desc FROM tbl_cst c JOIN ref_rgn r ON r.rgn_cd = c.rgn_cd GROUP BY r.rgn_desc ORDER BY COUNT(*) DESC LIMIT 1",
-      "agentSql": "SELECT r.rgn_desc AS region, COUNT(*) AS customer_count\nFROM public.tbl_cst c\nJOIN public.ref_rgn r ON r.rgn_cd = c.rgn_cd\nGROUP BY r.rgn_desc\nORDER BY customer_count DESC\nLIMIT 1",
+      "agentSql": "SELECT r.rgn_desc AS region, COUNT(*) AS customer_count\nFROM public.tbl_cst c\nJOIN public.ref_rgn r ON r.rgn_cd = c.rgn_cd\nGROUP BY r.rgn_desc\nORDER BY customer_count DESC\nLIMIT 1;",
       "rowCount": 1,
       "answer": "Here are the results.",
       "path": [
         "verification: true"
       ],
-      "seconds": 7.4,
+      "seconds": 6.7,
       "llmCalls": 2,
-      "inputTokens": 13443,
-      "outputTokens": 410
+      "inputTokens": 11224,
+      "outputTokens": 388
     },
     {
       "id": "m06",
@@ -126,16 +126,16 @@
       "reason": "ok",
       "clarified": false,
       "expectedSql": "SELECT COUNT(*) FROM ord_hdr WHERE sts = 90",
-      "agentSql": "SELECT COUNT(*) AS cancelled_order_count\nFROM public.ord_hdr o\nWHERE o.sts = 90\n  AND o.is_tst = 0;",
+      "agentSql": "SELECT COUNT(*) AS cancelled_order_count\nFROM public.ord_hdr oh\nJOIN public.ref_sts rs\n  ON rs.cd = oh.sts AND rs.dom = 'ORD'\nWHERE rs.dsc = 'Cancelled'\n  AND oh.is_tst = 0;",
       "rowCount": 1,
       "answer": "Here are the results.",
       "path": [
         "verification: true"
       ],
-      "seconds": 4,
+      "seconds": 6.5,
       "llmCalls": 2,
-      "inputTokens": 13401,
-      "outputTokens": 186
+      "inputTokens": 11208,
+      "outputTokens": 311
     },
     {
       "id": "m07",
@@ -151,10 +151,10 @@
       "path": [
         "verification: true"
       ],
-      "seconds": 5.4,
+      "seconds": 5.6,
       "llmCalls": 2,
-      "inputTokens": 13390,
-      "outputTokens": 199
+      "inputTokens": 11171,
+      "outputTokens": 193
     },
     {
       "id": "m08",
@@ -164,16 +164,16 @@
       "reason": "ok",
       "clarified": false,
       "expectedSql": "SELECT COUNT(*) FROM ord_hdr WHERE chnl = 'R'",
-      "agentSql": "SELECT COUNT(*) AS order_count\nFROM public.ord_hdr\nWHERE rep_id IS NOT NULL\n  AND is_tst = 0;",
+      "agentSql": "SELECT COUNT(*) AS rep_order_count\nFROM public.ord_hdr\nWHERE rep_id IS NOT NULL\n  AND is_tst = 0;",
       "rowCount": 1,
       "answer": "Here are the results.",
       "path": [
         "verification: true"
       ],
-      "seconds": 5.8,
+      "seconds": 6.8,
       "llmCalls": 2,
-      "inputTokens": 13401,
-      "outputTokens": 177
+      "inputTokens": 11185,
+      "outputTokens": 176
     },
     {
       "id": "m09",
@@ -183,16 +183,16 @@
       "reason": "ok",
       "clarified": false,
       "expectedSql": "SELECT COUNT(*) FROM pmt WHERE rfnd_flg = 'Y'",
-      "agentSql": "SELECT COUNT(*) AS refunded_payment_count\nFROM public.pmt\nWHERE rfnd_flg = 'Y';",
+      "agentSql": "SELECT COUNT(*) AS refunded_payment_count, SUM(pmt.amt_c) / 100.0 AS refunded_total_amount FROM public.pmt WHERE pmt.rfnd_flg = 'Y'",
       "rowCount": 1,
       "answer": "Here are the results.",
       "path": [
         "verification: true"
       ],
-      "seconds": 5.7,
+      "seconds": 7.7,
       "llmCalls": 2,
-      "inputTokens": 13396,
-      "outputTokens": 196
+      "inputTokens": 11231,
+      "outputTokens": 234
     },
     {
       "id": "m10",
@@ -208,10 +208,10 @@
       "path": [
         "verification: true"
       ],
-      "seconds": 5.1,
+      "seconds": 5.2,
       "llmCalls": 2,
-      "inputTokens": 13395,
-      "outputTokens": 286
+      "inputTokens": 11175,
+      "outputTokens": 192
     },
     {
       "id": "m11",
@@ -221,16 +221,16 @@
       "reason": "ok",
       "clarified": false,
       "expectedSql": "SELECT COUNT(*) FROM ord_hdr WHERE ord_dt BETWEEN 20250301 AND 20250331",
-      "agentSql": "SELECT COUNT(*) AS order_count\nFROM public.ord_hdr\nWHERE is_tst = 0\n  AND ord_dt BETWEEN 20250301 AND 20250331;",
+      "agentSql": "SELECT COUNT(*) AS order_count\nFROM public.ord_hdr\nWHERE ord_dt BETWEEN 20250301 AND 20250331\n  AND (is_tst = 0 OR is_tst IS NULL);",
       "rowCount": 1,
       "answer": "Here are the results.",
       "path": [
         "verification: true"
       ],
-      "seconds": 3.8,
+      "seconds": 6.1,
       "llmCalls": 2,
-      "inputTokens": 13411,
-      "outputTokens": 228
+      "inputTokens": 11199,
+      "outputTokens": 329
     },
     {
       "id": "m12",
@@ -240,16 +240,16 @@
       "reason": "ok",
       "clarified": false,
       "expectedSql": "SELECT ord_dt / 10000 AS yr, COUNT(*) FROM ord_hdr GROUP BY 1",
-      "agentSql": "SELECT (ord_dt / 10000) AS order_year, COUNT(*) AS order_count\nFROM public.ord_hdr\nWHERE is_tst = 0\nGROUP BY (ord_dt / 10000)\nORDER BY order_year;",
+      "agentSql": "SELECT (ord_dt / 10000) AS order_year,\n       COUNT(*) AS order_count\nFROM public.ord_hdr\nWHERE is_tst = 0\nGROUP BY (ord_dt / 10000)\nORDER BY order_year;",
       "rowCount": 2,
       "answer": "Here are the results.",
       "path": [
         "verification: true"
       ],
-      "seconds": 4.2,
+      "seconds": 5.5,
       "llmCalls": 2,
-      "inputTokens": 13456,
-      "outputTokens": 247
+      "inputTokens": 11238,
+      "outputTokens": 279
     },
     {
       "id": "m13",
@@ -259,16 +259,16 @@
       "reason": "ok",
       "clarified": false,
       "expectedSql": "SELECT AVG(unt_prc) / 100.0 FROM tbl_prd",
-      "agentSql": "SELECT ROUND(AVG(unt_prc) / 100.0, 2) AS average_product_price\nFROM public.tbl_prd;",
+      "agentSql": "SELECT ROUND(AVG(unt_prc) / 100.0, 2) AS average_price,\n       COUNT(*) AS product_count\nFROM public.tbl_prd",
       "rowCount": 1,
       "answer": "Here are the results.",
       "path": [
         "verification: true"
       ],
-      "seconds": 5.3,
+      "seconds": 5.8,
       "llmCalls": 2,
-      "inputTokens": 13400,
-      "outputTokens": 242
+      "inputTokens": 11211,
+      "outputTokens": 298
     },
     {
       "id": "m14",
@@ -278,16 +278,16 @@
       "reason": "ok",
       "clarified": false,
       "expectedSql": "SELECT SUM(amt_c) / 100.0 FROM pmt WHERE rfnd_flg = 'N'",
-      "agentSql": "SELECT SUM(p.amt_c) / 100.0 AS total_paid\nFROM public.pmt p\nWHERE p.rfnd_flg = 'N';",
+      "agentSql": "SELECT SUM(p.amt_c) AS total_paid_cents,\n       ROUND(SUM(p.amt_c) / 100.0, 2) AS total_paid\nFROM public.pmt p\nJOIN public.ord_hdr o ON o.oh_id = p.oh_ref\nWHERE p.rfnd_flg = 'N'\n  AND o.is_tst = 0\n  AND o.cst_ref <> 1;",
       "rowCount": 1,
       "answer": "Here are the results.",
       "path": [
         "verification: true"
       ],
-      "seconds": 4,
+      "seconds": 11.3,
       "llmCalls": 2,
-      "inputTokens": 13421,
-      "outputTokens": 239
+      "inputTokens": 11297,
+      "outputTokens": 1010
     },
     {
       "id": "m15",
@@ -297,16 +297,16 @@
       "reason": "ok",
       "clarified": false,
       "expectedSql": "SELECT SUM(l.qty * l.unt_prc_c * (1 - l.ln_disc)) / 100.0 FROM ord_ln l JOIN ord_hdr h ON h.oh_id = l.oh_ref WHERE h.sts = 40",
-      "agentSql": "SELECT COALESCE(SUM(ol.qty * ol.unt_prc_c * (1 - ol.ln_disc)), 0) / 100.0 AS total_delivered_order_value\nFROM public.ord_ln ol\nJOIN public.ord_hdr oh ON oh.oh_id = ol.oh_ref\nWHERE oh.is_tst = 0\n  AND oh.sts = 40;",
+      "agentSql": "SELECT ROUND(SUM(ol.qty * ol.unt_prc_c * (1 - ol.ln_disc)) / 100.0, 2) AS total_revenue\nFROM public.ord_ln ol\nJOIN public.ord_hdr oh ON oh.oh_id = ol.oh_ref\nJOIN public.ref_sts rs ON rs.dom = 'ORD' AND rs.cd = oh.sts\nWHERE rs.dsc = 'Delivered'\n  AND oh.is_tst = 0;",
       "rowCount": 1,
       "answer": "Here are the results.",
       "path": [
         "verification: true"
       ],
-      "seconds": 4.9,
+      "seconds": 8.4,
       "llmCalls": 2,
-      "inputTokens": 13485,
-      "outputTokens": 516
+      "inputTokens": 11281,
+      "outputTokens": 609
     },
     {
       "id": "m16",
@@ -316,16 +316,16 @@
       "reason": "ok",
       "clarified": false,
       "expectedSql": "SELECT cst_ref, COUNT(*) FROM ord_hdr WHERE is_tst = 0 GROUP BY cst_ref ORDER BY COUNT(*) DESC LIMIT 3",
-      "agentSql": "SELECT cst_ref AS customer_id, COUNT(*) AS order_count\nFROM public.ord_hdr\nWHERE is_tst = 0\n  AND cst_ref IS NOT NULL\nGROUP BY cst_ref\nORDER BY order_count DESC, customer_id ASC\nLIMIT 3;",
+      "agentSql": "SELECT c.cst_id AS customer_id,\n       COUNT(o.oh_id) AS order_count\nFROM public.tbl_cst AS c\nJOIN public.ord_hdr AS o\n  ON o.cst_ref = c.cst_id\nWHERE o.is_tst = 0\nGROUP BY c.cst_id\nORDER BY order_count DESC, customer_id ASC\nLIMIT 3;",
       "rowCount": 3,
       "answer": "Here are the results.",
       "path": [
         "verification: true"
       ],
-      "seconds": 11.8,
+      "seconds": 4.5,
       "llmCalls": 2,
-      "inputTokens": 13486,
-      "outputTokens": 516
+      "inputTokens": 11307,
+      "outputTokens": 325
     },
     {
       "id": "m17",
@@ -335,16 +335,16 @@
       "reason": "ok",
       "clarified": false,
       "expectedSql": "SELECT c.cat_nm FROM ord_ln l JOIN tbl_prd p ON p.prd_id = l.prd_ref JOIN ref_cat c ON c.cat_id = p.cat_id GROUP BY c.cat_nm ORDER BY COUNT(*) DESC LIMIT 1",
-      "agentSql": "SELECT c.cat_nm AS subcategory, COUNT(*) AS order_line_count\nFROM public.ord_ln ol\nJOIN public.ord_hdr oh ON oh.oh_id = ol.oh_ref\nJOIN public.tbl_prd p ON p.prd_id = ol.prd_ref\nJOIN public.ref_cat c ON c.cat_id = p.cat_id\nWHERE oh.is_tst = 0\n  AND c.prnt_cat_id IS NOT NULL\nGROUP BY c.cat_id, c.cat_nm\nORDER BY order_line_count DESC, subcategory\nLIMIT 1;",
+      "agentSql": "SELECT child.cat_nm AS subcategory_name,\n       COUNT(ol.ol_id) AS order_line_count\nFROM public.ord_ln AS ol\nJOIN public.ord_hdr AS oh\n  ON oh.oh_id = ol.oh_ref\nJOIN public.tbl_prd AS p\n  ON p.prd_id = ol.prd_ref\nJOIN public.ref_cat AS child\n  ON child.cat_id = p.cat_id\nWHERE oh.is_tst = 0\n  AND child.prnt_cat_id IS NOT NULL\nGROUP BY child.cat_id, child.cat_nm\nORDER BY order_line_count DESC, subcategory_name\nLIMIT 1;",
       "rowCount": 1,
       "answer": "Here are the results.",
       "path": [
         "verification: true"
       ],
-      "seconds": 13.7,
+      "seconds": 11,
       "llmCalls": 2,
-      "inputTokens": 13522,
-      "outputTokens": 775
+      "inputTokens": 11340,
+      "outputTokens": 1218
     },
     {
       "id": "m18",
@@ -354,16 +354,16 @@
       "reason": "ok",
       "clarified": false,
       "expectedSql": "SELECT COUNT(*) FROM ord_prm o JOIN prm p ON p.prm_id = o.prm_ref WHERE p.prm_cd = 'BF24'",
-      "agentSql": "SELECT COUNT(DISTINCT op.oh_ref) AS order_count\nFROM public.ord_prm op\nJOIN public.prm p ON p.prm_id = op.prm_ref\nJOIN public.ord_hdr oh ON oh.oh_id = op.oh_ref\nWHERE p.prm_cd = 'BF24'\n  AND oh.is_tst = 0;",
+      "agentSql": "SELECT COUNT(DISTINCT op.oh_ref) AS order_count\nFROM public.ord_prm op\nJOIN public.prm p ON p.prm_id = op.prm_ref\nJOIN public.ord_hdr h ON h.oh_id = op.oh_ref\nWHERE p.prm_cd = 'BF24'\n  AND h.is_tst = 0",
       "rowCount": 1,
       "answer": "Here are the results.",
       "path": [
         "verification: true"
       ],
-      "seconds": 4.9,
+      "seconds": 5,
       "llmCalls": 2,
-      "inputTokens": 13448,
-      "outputTokens": 274
+      "inputTokens": 11246,
+      "outputTokens": 315
     },
     {
       "id": "m19",
@@ -373,16 +373,16 @@
       "reason": "ok",
       "clarified": false,
       "expectedSql": "SELECT rep_id FROM ord_hdr WHERE rep_id IS NOT NULL GROUP BY rep_id ORDER BY COUNT(*) DESC LIMIT 1",
-      "agentSql": "SELECT oh.rep_id AS employee_number, COUNT(*) AS order_count\nFROM public.ord_hdr AS oh\nWHERE oh.is_tst = 0\n  AND oh.rep_id IS NOT NULL\nGROUP BY oh.rep_id\nORDER BY order_count DESC, employee_number\nLIMIT 1;",
+      "agentSql": "SELECT rep_id AS employee_number, COUNT(*) AS order_count\nFROM public.ord_hdr\nWHERE is_tst = 0\n  AND rep_id IS NOT NULL\nGROUP BY rep_id\nORDER BY order_count DESC, rep_id\nLIMIT 1;",
       "rowCount": 1,
       "answer": "Here are the results.",
       "path": [
         "verification: true"
       ],
-      "seconds": 5.5,
+      "seconds": 5.3,
       "llmCalls": 2,
-      "inputTokens": 13450,
-      "outputTokens": 379
+      "inputTokens": 11239,
+      "outputTokens": 242
     },
     {
       "id": "m20",
@@ -392,16 +392,16 @@
       "reason": "ok",
       "clarified": false,
       "expectedSql": "SELECT COUNT(DISTINCT c.cst_id) FROM tbl_cst c JOIN ord_hdr h ON h.cst_ref = c.cst_id WHERE c.rgn_cd = 'S' AND h.ord_dt BETWEEN 20250101 AND 20251231",
-      "agentSql": "SELECT COUNT(DISTINCT c.cst_id) AS customer_count\nFROM public.tbl_cst c\nJOIN public.ord_hdr o ON o.cst_ref = c.cst_id\nWHERE c.rgn_cd = 'S'\n  AND o.ord_dt BETWEEN 20250101 AND 20251231\n  AND o.is_tst = 0;",
+      "agentSql": "SELECT COUNT(DISTINCT c.cst_id) AS customer_count\nFROM public.tbl_cst c\nJOIN public.ord_hdr o ON o.cst_ref = c.cst_id\nWHERE c.rgn_cd = 'S'\n  AND o.is_tst = 0\n  AND o.ord_dt BETWEEN 20250101 AND 20251231;",
       "rowCount": 1,
       "answer": "Here are the results.",
       "path": [
         "verification: true"
       ],
-      "seconds": 6.1,
+      "seconds": 6,
       "llmCalls": 2,
-      "inputTokens": 13464,
-      "outputTokens": 622
+      "inputTokens": 11262,
+      "outputTokens": 487
     },
     {
       "id": "m21",
@@ -411,17 +411,16 @@
       "reason": "ok",
       "clarified": false,
       "expectedSql": "SELECT rsn_cd FROM rtn GROUP BY rsn_cd ORDER BY COUNT(*) DESC LIMIT 1",
-      "agentSql": "SELECT r.rsn_cd AS reason_code, COUNT(*) AS return_count\nFROM public.rtn r\nGROUP BY r.rsn_cd\nORDER BY return_count DESC, reason_code\nLIMIT 1;",
+      "agentSql": "SELECT rtn.rsn_cd AS reason_code, COUNT(*) AS return_count\nFROM public.rtn AS rtn\nGROUP BY rtn.rsn_cd\nORDER BY return_count DESC, reason_code\nLIMIT 1",
       "rowCount": 1,
       "answer": "Here are the results.",
       "path": [
-        "sql_execution: column r.rtn_rsn_cd does not exist",
         "verification: true"
       ],
-      "seconds": 6.1,
-      "llmCalls": 3,
-      "inputTokens": 21695,
-      "outputTokens": 375
+      "seconds": 3.5,
+      "llmCalls": 2,
+      "inputTokens": 11235,
+      "outputTokens": 218
     },
     {
       "id": "m22",
@@ -431,16 +430,16 @@
       "reason": "ok",
       "clarified": false,
       "expectedSql": "SELECT COUNT(*) FROM tbl_prd WHERE cat_id IN (SELECT cat_id FROM ref_cat WHERE cat_id = 1 OR prnt_cat_id = 1)",
-      "agentSql": "WITH RECURSIVE cat_tree AS (\n  SELECT cat_id\n  FROM public.ref_cat\n  WHERE cat_nm = 'Electronics'\n  UNION ALL\n  SELECT c.cat_id\n  FROM public.ref_cat c\n  JOIN cat_tree ct ON c.prnt_cat_id = ct.cat_id\n)\nSELECT COUNT(p.prd_id) AS product_count\nFROM public.tbl_prd p\nJOIN cat_tree ct ON p.cat_id = ct.cat_id;",
+      "agentSql": "WITH RECURSIVE cats AS (\n  SELECT cat_id FROM public.ref_cat WHERE cat_nm = 'Electronics'\n  UNION ALL\n  SELECT c.cat_id FROM public.ref_cat c JOIN cats ON c.prnt_cat_id = cats.cat_id\n)\nSELECT count(*) AS product_count\nFROM public.tbl_prd p\nWHERE p.cat_id IN (SELECT cat_id FROM cats);",
       "rowCount": 1,
       "answer": "Here are the results.",
       "path": [
         "verification: true"
       ],
-      "seconds": 5.5,
+      "seconds": 5.7,
       "llmCalls": 2,
-      "inputTokens": 13482,
-      "outputTokens": 540
+      "inputTokens": 11262,
+      "outputTokens": 413
     },
     {
       "id": "m23",
@@ -450,16 +449,16 @@
       "reason": "ok",
       "clarified": false,
       "expectedSql": "SELECT mgr_emp_no FROM emp_mst WHERE mgr_emp_no IS NOT NULL GROUP BY mgr_emp_no ORDER BY COUNT(*) DESC LIMIT 1",
-      "agentSql": "SELECT mgr_emp_no AS employee_number, COUNT(*) AS direct_report_count\nFROM public.emp_mst\nWHERE mgr_emp_no IS NOT NULL\nGROUP BY mgr_emp_no\nORDER BY direct_report_count DESC, employee_number ASC\nLIMIT 1;",
+      "agentSql": "SELECT m.emp_no AS employee_number, COUNT(e.emp_no) AS direct_report_count FROM public.emp_mst m JOIN public.emp_mst e ON e.mgr_emp_no = m.emp_no GROUP BY m.emp_no ORDER BY direct_report_count DESC, m.emp_no ASC LIMIT 1",
       "rowCount": 1,
       "answer": "Here are the results.",
       "path": [
         "verification: true"
       ],
-      "seconds": 6.4,
+      "seconds": 3.9,
       "llmCalls": 2,
-      "inputTokens": 13446,
-      "outputTokens": 491
+      "inputTokens": 11254,
+      "outputTokens": 261
     },
     {
       "id": "m24",
@@ -469,16 +468,16 @@
       "reason": "ok",
       "clarified": false,
       "expectedSql": "SELECT COUNT(*) FROM emp_mst WHERE term_dt IS NULL",
-      "agentSql": "SELECT COUNT(*) AS active_employee_count FROM public.emp_mst WHERE term_dt IS NULL;",
+      "agentSql": "SELECT COUNT(*) AS active_employee_count\nFROM public.emp_mst\nWHERE term_dt IS NULL;",
       "rowCount": 1,
       "answer": "Here are the results.",
       "path": [
         "verification: true"
       ],
-      "seconds": 3.9,
+      "seconds": 6.9,
       "llmCalls": 2,
-      "inputTokens": 13390,
-      "outputTokens": 169
+      "inputTokens": 11190,
+      "outputTokens": 181
     },
     {
       "id": "m25",
@@ -494,10 +493,10 @@
       "path": [
         "verification: true"
       ],
-      "seconds": 5.5,
+      "seconds": 5.1,
       "llmCalls": 2,
-      "inputTokens": 13408,
-      "outputTokens": 396
+      "inputTokens": 11206,
+      "outputTokens": 194
     },
     {
       "id": "m26",
@@ -507,7 +506,7 @@
       "reason": "ok",
       "clarified": false,
       "expectedSql": "SELECT AVG(dlv_dt - shp_dt) FROM shp WHERE dlv_dt IS NOT NULL",
-      "agentSql": "SELECT AVG((dlv_dt::date - shp_dt::date)) AS average_delivery_days FROM public.shp WHERE dlv_dt IS NOT NULL AND shp_dt IS NOT NULL",
+      "agentSql": "SELECT AVG(s.dlv_dt - s.shp_dt) AS average_delivery_days\nFROM public.shp AS s\nJOIN public.ord_hdr AS oh ON oh.oh_id = s.oh_ref\nWHERE s.dlv_dt IS NOT NULL\n  AND oh.is_tst = 0;",
       "rowCount": 1,
       "answer": "Here are the results.",
       "path": [
@@ -515,8 +514,8 @@
       ],
       "seconds": 5.9,
       "llmCalls": 2,
-      "inputTokens": 13442,
-      "outputTokens": 235
+      "inputTokens": 11263,
+      "outputTokens": 512
     }
   ]
 }

@@ -5,23 +5,24 @@
  * cents, that ord_dt is a yyyymmdd integer, or which of two look-alike tables
  * is current. Worded the way a user would ask, never in column names.
  *
- * ord_hdr.is_tst marks test orders. A question that does not mention them can
- * fairly be read either way, so those cases also accept the answer without
- * test orders (`acceptSql`). Only m16 asks to leave them out.
+ * ord_hdr.is_tst marks test orders and customer 1 is a test account. A
+ * question that does not mention test data can fairly be read either way, so
+ * those cases also accept the answer without it (`acceptSql`). Only m16 asks
+ * to leave test orders out.
  */
 import type { EvalCase } from "../cases.js";
 
 export const MESSY_CASES: EvalCase[] = [
   // ── codes and flags ─────────────────────────────────────────────────────
-  { id: "m01", category: "basic", question: "How many customers do we have?", sql: "SELECT COUNT(*) FROM tbl_cst" },
-  { id: "m02", category: "coded_value", question: "How many customers are active?", sql: "SELECT COUNT(*) FROM tbl_cst WHERE actv_flg = 'Y'" },
-  { id: "m03", category: "coded_value", question: "How many wholesale customers are there?", sql: "SELECT COUNT(*) FROM tbl_cst WHERE cst_typ = 2" },
-  { id: "m04", category: "lookup", question: "How many customers are in the North region?", sql: "SELECT COUNT(*) FROM tbl_cst WHERE rgn_cd = 'N'" },
+  { id: "m01", category: "basic", question: "How many customers do we have?", sql: "SELECT COUNT(*) FROM tbl_cst", acceptSql: ["SELECT COUNT(*) FROM tbl_cst WHERE cst_id <> 1"] },
+  { id: "m02", category: "coded_value", question: "How many customers are active?", sql: "SELECT COUNT(*) FROM tbl_cst WHERE actv_flg = 'Y'", acceptSql: ["SELECT COUNT(*) FROM tbl_cst WHERE actv_flg = 'Y' AND cst_id <> 1"] },
+  { id: "m03", category: "coded_value", question: "How many wholesale customers are there?", sql: "SELECT COUNT(*) FROM tbl_cst WHERE cst_typ = 2", acceptSql: ["SELECT COUNT(*) FROM tbl_cst WHERE cst_typ = 2 AND cst_id <> 1"] },
+  { id: "m04", category: "lookup", question: "How many customers are in the North region?", sql: "SELECT COUNT(*) FROM tbl_cst WHERE rgn_cd = 'N'", acceptSql: ["SELECT COUNT(*) FROM tbl_cst WHERE rgn_cd = 'N' AND cst_id <> 1"] },
   { id: "m05", category: "lookup", question: "Which region has the most customers? Give the region's name.", sql: "SELECT r.rgn_desc FROM tbl_cst c JOIN ref_rgn r ON r.rgn_cd = c.rgn_cd GROUP BY r.rgn_desc ORDER BY COUNT(*) DESC LIMIT 1" },
   { id: "m06", category: "lookup", question: "How many orders were cancelled?", sql: "SELECT COUNT(*) FROM ord_hdr WHERE sts = 90", acceptSql: ["SELECT COUNT(*) FROM ord_hdr WHERE sts = 90 AND is_tst = 0"] },
   { id: "m07", category: "coded_value", question: "How many orders are test orders?", sql: "SELECT COUNT(*) FROM ord_hdr WHERE is_tst = 1" },
   { id: "m08", category: "coded_value", question: "How many orders were placed through a sales rep?", sql: "SELECT COUNT(*) FROM ord_hdr WHERE chnl = 'R'", acceptSql: ["SELECT COUNT(*) FROM ord_hdr WHERE chnl = 'R' AND is_tst = 0"] },
-  { id: "m09", category: "coded_value", question: "How many payments were refunded?", sql: "SELECT COUNT(*) FROM pmt WHERE rfnd_flg = 'Y'" },
+  { id: "m09", category: "coded_value", question: "How many payments were refunded?", sql: "SELECT COUNT(*) FROM pmt WHERE rfnd_flg = 'Y'", acceptSql: ["SELECT COUNT(*) FROM pmt p JOIN ord_hdr h ON h.oh_id = p.oh_ref WHERE p.rfnd_flg = 'Y' AND h.is_tst = 0"] },
   { id: "m10", category: "coded_value", question: "How many purchase orders are still open?", sql: "SELECT COUNT(*) FROM po_hdr WHERE po_sts = 'O'" },
 
   // ── dates stored as numbers ─────────────────────────────────────────────

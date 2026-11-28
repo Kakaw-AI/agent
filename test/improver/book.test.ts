@@ -43,4 +43,32 @@ describe("withBook", () => {
     expect(line).toContain("About this table: One row per order. is_tst = 1 marks test orders.");
     expect(renderCatalogLine(merged.tables[1])).toBe(renderCatalogLine(knowledge.tables[1]));
   });
+
+  it("keeps a wide book within budget and gives every table its note", () => {
+    const columns = Array.from({ length: 30 }, (_, index) => column(`field_${index}`));
+    const tables = Array.from({ length: 40 }, (_, index) => ({ schemaName: null, name: `c${index}`, rowCount: 1, columns, foreignKeys: [] }));
+    const merged = withBook({
+      schemaFingerprint: "f",
+      summary: "",
+      tables,
+      book: {
+        tables: tables.map((table) => ({
+          schemaName: null,
+          name: table.name,
+          purpose: "One row per thing. ".repeat(20),
+          caveats: [],
+          columns: columns.map((item) => ({ name: item.name, meaning: "x".repeat(90) })),
+          relations: [],
+          exampleQuestions: [],
+        })),
+      },
+    });
+    const noteChars = merged.tables.reduce(
+      (total, table) => total + (table.note?.length ?? 0) + table.columns.reduce((sum, item) => sum + (item.note?.length ?? 0), 0),
+      0,
+    );
+    expect(noteChars).toBeLessThanOrEqual(24_000);
+    expect(merged.tables.every((table) => table.note && table.note.length <= 240)).toBe(true);
+    expect(merged.tables.every((table) => table.columns[0].note)).toBe(true);
+  });
 });
