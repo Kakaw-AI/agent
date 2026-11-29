@@ -155,30 +155,57 @@ function buildLangChainModel(
 
 
 /**
- * Builds the system message for an LLM call. For Anthropic the large, static
- * system prompt (dialect rules + full schema catalog) is emitted as a single
- * cache-controlled content block so repeated calls on the same schema (repair
- * loops, follow-up questions) hit Anthropic's prompt cache instead of re-paying
- * for the whole prefix. OpenAI/OpenRouter cache a stable prefix automatically,
- * so a plain string suffices there.
+ * A prompt builder puts this line before the part of a system prompt that
+ * changes from question to question. Everything above it is the cacheable
+ * prefix (rules and the catalog), the same for every question on a database.
+ */
+export const PER_QUESTION_MARK = "For this question:";
+
+export function splitSystemPrompt(systemPrompt: string): { prefix: string; rest: string } {
+  const at = systemPrompt.indexOf(`\n${PER_QUESTION_MARK}`);
+  return at < 0 ? { prefix: systemPrompt, rest: "" } : { prefix: systemPrompt.slice(0, at), rest: systemPrompt.slice(at + 1) };
+}
+
+/**
+ * Builds the system message for an LLM call. For Anthropic the stable prefix
+ * (dialect rules + full schema catalog) is a cache-controlled block of its own,
+ * so repeated calls on the same schema (repair loops, follow-up questions) hit
+ * Anthropic's prompt cache even when the per-question lines differ.
+ * OpenAI/OpenRouter cache a stable prefix automatically, so a plain string
+ * suffices there. Gemini's explicit cache is set up in invoke.ts.
  */
 export function buildSystemMessage(
   provider: LLMRuntime["provider"],
   systemPrompt: string,
 ): SystemMessage {
   if (provider === "anthropic") {
+    const { prefix, rest } = splitSystemPrompt(systemPrompt);
     return new SystemMessage({
       content: [
-        {
-          type: "text",
-          text: systemPrompt,
-          cache_control: { type: "ephemeral" },
-        },
+        { type: "text", text: prefix, cache_control: { type: "ephemeral" } },
+        ...(rest ? [{ type: "text", text: rest }] : []),
       ],
     });
   }
 
   return new SystemMessage(systemPrompt);
+}
+
+/**
+ * A Gemini client whose system instruction is the given cache. Built per call:
+ * useCachedContent replaces the client, so a shared instance would leak one
+ * cache into other prompts.
+ */
+export function createCachedGeminiModel(
+  llm: LLMRuntime,
+  temperature: number,
+  maxTokens: number | undefined,
+  lowThinking: boolean,
+  cache: { name: string; model: string },
+): ChatModel {
+  const model = buildLangChainModel(llm, temperature, maxTokens, lowThinking ? lowThinkingOptions(llm) : {}) as ChatGoogleGenerativeAI;
+  model.useCachedContent(cache as Parameters<ChatGoogleGenerativeAI["useCachedContent"]>[0], { model: cache.model, safetySettings: GEMINI_SAFETY });
+  return model;
 }
 
 export function extractTokenUsage(response: AIMessage): TokenUsage | null {

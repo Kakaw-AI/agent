@@ -5,7 +5,8 @@ import { LLM_TIMEOUT_MS, LOCAL_LLM_TIMEOUT_MS } from "../config.js";
 import { LLMTimeoutException } from "../exceptions/LLMTimeoutException.js";
 import type { TokenUsage } from "../types.js";
 import { flattenContentRaw } from "../utils/text.js";
-import { buildSystemMessage, createLangChainModel, extractTokenUsage } from "./langchain.js";
+import { forgetGeminiCache, geminiCache, type GeminiCache } from "./gemini-cache.js";
+import { buildSystemMessage, createCachedGeminiModel, createLangChainModel, extractTokenUsage, splitSystemPrompt } from "./langchain.js";
 import { toLangChainMessages } from "./messages.js";
 import type { InvokeResult, LlmCall } from "./types.js";
 
@@ -35,6 +36,31 @@ function toMessages(input: LlmCall) {
   ];
 }
 
+/**
+ * The client and messages for a call. On Gemini, when the system prompt's
+ * stable prefix is in an explicit cache, the client points at the cache and
+ * the per-question lines lead the user message: a cached call cannot carry a
+ * system instruction of its own.
+ */
+async function prepare(input: LlmCall, temperature: number, useCache = true) {
+  const { prefix, rest } = splitSystemPrompt(input.systemPrompt);
+  const cache = useCache ? await geminiCache(input.llm, prefix) : null;
+  if (!cache) return { chat: model(input, temperature), messages: toMessages(input), cache: null };
+  return {
+    chat: createCachedGeminiModel(input.llm, temperature, input.maxTokens, lowThinking(input), cache),
+    messages: [
+      ...toLangChainMessages(input.history ?? []),
+      new HumanMessage(rest ? `${rest}\n\n${input.userPrompt}` : input.userPrompt),
+    ],
+    cache,
+  };
+}
+
+/** A cache Gemini stopped serving fails the request; the call then runs once without it. */
+function isStaleCache(cache: GeminiCache | null, error: unknown): cache is GeminiCache {
+  return cache !== null && /cache/i.test((error as Error)?.message ?? "");
+}
+
 function timeoutError(llm: LlmCall["llm"]) {
   return new LLMTimeoutException(`LLM call timed out after ${timeoutMs(llm)}ms`, llm.provider);
 }
@@ -57,20 +83,27 @@ export async function invokeStructured<T>(
     temperature,
   });
 
-  // Cast to the base type: the concrete Chat* classes declare incompatible
-  // `withStructuredOutput` overloads, so calling it on their union does not
-  // type-check. The method exists on every provider.
-  const structured = (model(input, temperature) as BaseChatModel).withStructuredOutput(
-    input.schema,
-    { includeRaw: true },
-  );
-
   const timeout = AbortSignal.timeout(timeoutMs(input.llm));
   const signal = input.signal ? AbortSignal.any([input.signal, timeout]) : timeout;
 
+  const call = async (useCache: boolean): Promise<{ raw: AIMessage; parsed: T | null }> => {
+    const { chat, messages, cache } = await prepare(input, temperature, useCache);
+    // Cast to the base type: the concrete Chat* classes declare incompatible
+    // `withStructuredOutput` overloads, so calling it on their union does not
+    // type-check. The method exists on every provider.
+    const structured = (chat as BaseChatModel).withStructuredOutput(input.schema, { includeRaw: true });
+    try {
+      return (await structured.invoke(messages, { signal, runName: input.name })) as { raw: AIMessage; parsed: T | null };
+    } catch (error) {
+      if (signal.aborted || !isStaleCache(cache, error)) throw error;
+      forgetGeminiCache(cache);
+      return call(false);
+    }
+  };
+
   let response: { raw: AIMessage; parsed: T | null };
   try {
-    response = (await structured.invoke(toMessages(input), { signal, runName: input.name })) as typeof response;
+    response = await call(true);
   } catch (error) {
     if (timeout.aborted) throw timeoutError(input.llm);
     throw error;
@@ -122,7 +155,16 @@ export async function invokeStream(
   let content = "";
   let aggregate: AIMessageChunk | null = null;
   try {
-    const stream = await model(input, temperature).stream(toMessages(input), { signal, runName: input.name });
+    const { chat, messages, cache } = await prepare(input, temperature);
+    let stream;
+    try {
+      stream = await chat.stream(messages, { signal, runName: input.name });
+    } catch (error) {
+      if (signal.aborted || !isStaleCache(cache, error)) throw error;
+      forgetGeminiCache(cache);
+      const plain = await prepare(input, temperature, false);
+      stream = await plain.chat.stream(plain.messages, { signal, runName: input.name });
+    }
     for await (const chunk of stream) {
       clearTimeout(timer);
       aggregate = aggregate ? aggregate.concat(chunk) : chunk;

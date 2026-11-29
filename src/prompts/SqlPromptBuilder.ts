@@ -1,4 +1,5 @@
 import { renderCatalogLine } from "../database/catalog-render.js";
+import { PER_QUESTION_MARK } from "../llm/langchain.js";
 import type { DatabaseCatalogTable, DatabaseKnowledgeRuntime } from "../types.js";
 import { getRequiredVisualizationFields } from "../graph/visualization.js";
 import type { SqlPromptBuildInput, SqlPromptOptions } from "../graph/types.js";
@@ -83,7 +84,7 @@ export abstract class BaseSqlPromptBuilder {
       `Knowledge summary: ${knowledge.summary || "No summary available."}`,
       "Catalog:",
       ...schemaLines,
-      "For this question:",
+      PER_QUESTION_MARK,
       this.buildVisualizationModeInstruction(options),
       this.buildVisualizationFieldsInstruction(options),
       this.buildVisualizationDimensionInstruction(options),
